@@ -1018,7 +1018,9 @@ const RequestCard = ({ request, type, onAccept, onIgnore, onViewDetails, onStart
             <Text style={styles.paymentInfoLabel}>Payment Method</Text>
           </View>
           <Text style={styles.paymentInfoValue}>
-            {request.paymentMethod || request.payment?.method || 'COD'}
+            {(request.paymentMethod || request.payment?.method || 'pas').toUpperCase() === 'PHONEPE' ? '💳 PhonePe (Prepaid)' : 
+             (request.paymentMethod || request.payment?.method || 'pas').toUpperCase() === 'PAS' ? '💵 Pay After Service' : 
+             request.paymentMethod || request.payment?.method || 'Pay After Service'}
           </Text>
         </View>
         <View style={styles.paymentInfoRow}>
@@ -1028,20 +1030,32 @@ const RequestCard = ({ request, type, onAccept, onIgnore, onViewDetails, onStart
           </View>
           <View style={[
             styles.paymentStatusBadge,
-            (request.paymentStatus === 'paid' || request.payment?.status === 'paid') 
+            (request.isPrepaid || request.paymentStatus === 'completed' || request.payment?.status === 'completed') 
               ? styles.paidBadge 
               : styles.unpaidBadge
           ]}>
             <Text style={[
               styles.paymentStatusText,
-              (request.paymentStatus === 'paid' || request.payment?.status === 'paid')
+              (request.isPrepaid || request.paymentStatus === 'completed' || request.payment?.status === 'completed')
                 ? styles.paidText
                 : styles.unpaidText
             ]}>
-              {(request.paymentStatus === 'paid' || request.payment?.status === 'paid') ? 'Paid' : 'Unpaid'}
+              {(request.isPrepaid || request.paymentStatus === 'completed' || request.payment?.status === 'completed') ? '✅ Paid' : '⚠️ Payment Pending'}
             </Text>
           </View>
         </View>
+        {/* Show amount due if any */}
+        {request.amountDue > 0 && (
+          <View style={[styles.paymentInfoRow, { backgroundColor: '#FEF3C7', padding: 8, borderRadius: 8, marginTop: 8 }]}>
+            <View style={styles.paymentInfoItem}>
+              <Ionicons name="alert-circle" size={16} color="#D97706" />
+              <Text style={[styles.paymentInfoLabel, { color: '#D97706' }]}>Amount Due</Text>
+            </View>
+            <Text style={[styles.paymentInfoValue, { color: '#D97706', fontWeight: '700' }]}>
+              ₹{request.amountDue.toLocaleString()}
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Action Buttons */}

@@ -51,12 +51,13 @@ const ServiceCompletionScreen = ({ navigation, route }) => {
     loadTrackedAddons();
   }, [booking]);
 
-  const baseAmount = parseFloat(booking?.totalPrice || 0);
+  // Use unified amountDue field if available, otherwise calculate
+  const baseAmount = parseFloat(booking?.total || booking?.totalPrice || booking?.payment?.total || 0);
   const additionalAmount = addedServices.reduce((sum, service) => {
     return sum + (service.price * (service.quantity || 1));
   }, 0);
 
-  // Calculate addon charges from tracked addons
+  // Calculate addon charges from tracked addons (for display purposes)
   const addonCharges = trackedAddons.reduce((total, item) => {
     if (item.paymentStatus === 'paid') return total; // Skip already paid
     const addonTotal = item.addons.reduce((sum, addon) => sum + (addon.price || 0), 0);
@@ -66,15 +67,27 @@ const ServiceCompletionScreen = ({ navigation, route }) => {
   // Check if payment method is PAS (Pay After Service)
   const paymentMethod = booking?.paymentMethod || booking?.payment?.method || '';
   const isPAS = paymentMethod.toLowerCase() === 'pas' || paymentMethod.toLowerCase() === 'pay after service';
+  const isPrepaid = paymentMethod.toLowerCase() === 'phonepe' && (booking?.payment?.status === 'completed' || booking?.paymentStatus === 'completed');
   
-  // Calculate total payment required
-  // If PAS, customer needs to pay base + additional + tracked addons. Otherwise, only additional + tracked addons.
-  const paymentRequired = isPAS 
-    ? (baseAmount + additionalAmount + addonCharges) 
-    : (additionalAmount + addonCharges);
+  // Use unified amountDue if available, otherwise calculate
+  // For prepaid orders: only additional services need payment
+  // For PAS orders: full amount needs payment
+  let paymentRequired;
+  if (booking?.amountDue !== undefined && booking?.amountDue !== null) {
+    // Use unified tracking
+    paymentRequired = parseFloat(booking.amountDue);
+  } else {
+    // Calculate manually for backwards compatibility
+    paymentRequired = isPAS 
+      ? (baseAmount + additionalAmount + addonCharges) 
+      : (additionalAmount + addonCharges);
+  }
   
-  // Payment is ALWAYS required for PAS or when there are addons/tracked addons
-  const needsPayment = isPAS || paymentRequired > 0;
+  // Amount already paid
+  const amountPaid = booking?.amountPaid || (isPrepaid ? baseAmount : 0);
+  
+  // Payment is ALWAYS required for PAS or when there are addons/tracked addons with pending payment
+  const needsPayment = paymentRequired > 0;
 
   const handlePhonePePayment = async () => {
     // Check network before initiating payment
