@@ -165,27 +165,46 @@ export const getMatchingRequests = async (providerId) => {
         continue; // Skip to next order
       }
       
-      // The service name is inside items array: items[0].name
-      const requestedService = orderData.items?.[0]?.name;
+      // Get service names - preferably from serviceNames array, fallback to items[0].name
+      // The serviceNames array is set by the website for better provider matching
+      let orderServiceNames = orderData.serviceNames || [];
       
-      if (!requestedService) {
-        console.log(`⚠️ Order ${orderId} has no items or items[0].name field`);
+      // Fallback: extract from items if serviceNames not present
+      if (orderServiceNames.length === 0 && orderData.items) {
+        orderServiceNames = orderData.items
+          .map(item => item.name)
+          .filter(name => name);
+      }
+      
+      // If still no service names, check for single service field
+      if (orderServiceNames.length === 0) {
+        const singleService = orderData.serviceName || orderData.service;
+        if (singleService) orderServiceNames = [singleService];
+      }
+      
+      if (orderServiceNames.length === 0) {
+        console.log(`⚠️ Order ${orderId} has no service names`);
         continue; // Skip to next order
       }
       
-      console.log(`🔍 Checking order ${orderId}: "${requestedService}" against [${myServiceNames.join(', ')}]`);
+      console.log(`🔍 Checking order ${orderId}: [${orderServiceNames.join(', ')}] against provider [${myServiceNames.join(', ')}]`);
       
-      // Check for exact match or partial match (case-insensitive)
-      const isMatch = myServiceNames.some(serviceName => {
-        const serviceNameLower = serviceName.toLowerCase();
-        const requestedServiceLower = requestedService.toLowerCase();
-        return serviceNameLower === requestedServiceLower || 
-               serviceNameLower.includes(requestedServiceLower) ||
-               requestedServiceLower.includes(serviceNameLower);
+      // Check for match: any order service matches any provider service
+      const isMatch = orderServiceNames.some(orderService => {
+        const orderServiceLower = orderService.toLowerCase();
+        return myServiceNames.some(providerService => {
+          const providerServiceLower = providerService.toLowerCase();
+          return providerServiceLower === orderServiceLower || 
+                 providerServiceLower.includes(orderServiceLower) ||
+                 orderServiceLower.includes(providerServiceLower);
+        });
       });
       
+      // Get first service name for display purposes
+      const requestedService = orderServiceNames[0] || orderData.items?.[0]?.name || 'Service';
+      
       if (isMatch) {
-        console.log(`✅ Match found: "${requestedService}" for order ${orderId}`);
+        console.log(`✅ Match found: [${orderServiceNames.join(', ')}] for order ${orderId}`);
         
         // Customer details are inside the address object!
         const addressObj = orderData.address || {};
@@ -223,9 +242,18 @@ export const getMatchingRequests = async (providerId) => {
           formattedAddress = orderData.address;
         }
         
-        // Get payment info
+        // Get payment info - unified structure
         const payment = orderData.payment || {};
-        const totalPrice = payment.total || orderData.totalPrice || item.price || 0;
+        const totalPrice = payment.total || payment.amount || orderData.totalPrice || item.price || 0;
+        const paymentMethod = payment.method || orderData.paymentMethod || 'pas';
+        const paymentStatus = payment.status || 'pending';
+        const isPrepaid = paymentMethod === 'phonepe' && paymentStatus === 'completed';
+        
+        // Calculate amounts
+        const amountPaid = orderData.amountPaid || (isPrepaid ? totalPrice : 0);
+        const additionalTotal = orderData.additionalTotal || 0;
+        const grandTotal = totalPrice + additionalTotal;
+        const amountDue = orderData.amountDue || (grandTotal - amountPaid);
         
         const orderDetails = {
           id: orderId,
@@ -235,6 +263,7 @@ export const getMatchingRequests = async (providerId) => {
           // Service details
           name: requestedService,
           serviceName: requestedService,
+          serviceNames: orderServiceNames, // All service names for this order
           servicePrice: item.price || 0,
           serviceAddons: item.addons || [],
           
@@ -250,14 +279,26 @@ export const getMatchingRequests = async (providerId) => {
           address: formattedAddress,
           location: orderData.location || null,
           
-          // Financial details
+          // Financial details - unified payment tracking
           totalPrice: totalPrice,
+          additionalTotal: additionalTotal,
+          grandTotal: grandTotal,
+          amountPaid: amountPaid,
+          amountDue: amountDue,
           estimatedEarnings: totalPrice, // 100% to provider - no commission
-          paymentMethod: payment.method || 'Not specified',
+          
+          // Payment info for display
+          paymentMethod: paymentMethod,
+          paymentStatus: paymentStatus,
+          isPrepaid: isPrepaid,
+          isPAS: paymentMethod === 'pas' || paymentMethod === 'Pay After Service',
+          
+          // Additional services added during service
+          additionalServices: orderData.additionalServices || [],
           
           // Additional info
           notes: orderData.notes || orderData.specialInstructions || '',
-          status: orderData.status || 'pending',
+          status: orderData.status || 'placed', // Default to 'placed' not 'pending'
           createdAt: orderData.createdAt,
         };
         

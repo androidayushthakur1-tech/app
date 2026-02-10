@@ -358,14 +358,58 @@ const ServiceTimerScreen = ({ navigation, route }) => {
         });
       }
       
-      // Get existing tracked addons
+      // Get existing order data
       const bookingDoc = await getDoc(doc(db, 'orders', booking.id));
-      const existingTrackedAddons = bookingDoc.data()?.trackedAddons || [];
+      const orderData = bookingDoc.data() || {};
+      const existingTrackedAddons = orderData.trackedAddons || [];
+      const existingAdditionalServices = orderData.additionalServices || [];
       
-      // Update Firestore with tracking
+      // Calculate price for new additions
+      let newAdditionalPrice = 0;
+      addedServiceDetails.forEach(item => {
+        newAdditionalPrice += item.basePrice || 0;
+        item.addons.forEach(addon => {
+          newAdditionalPrice += addon.price || 0;
+        });
+      });
+      
+      // Transform to unified additionalServices format
+      const user = auth.currentUser;
+      const newAdditionalServices = addedServiceDetails.map(item => ({
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        serviceId: item.serviceId,
+        name: item.serviceName + (item.addonOnly ? ' (Addons Only)' : ''),
+        price: item.basePrice + item.addons.reduce((sum, a) => sum + (a.price || 0), 0),
+        duration: parseInt(service.duration || 30) + item.addons.reduce((sum, a) => sum + parseInt(a.duration || 0), 0),
+        quantity: 1,
+        addons: item.addons,
+        addedAt: serverTimestamp(),
+        addedBy: user?.uid || '',
+        payment: {
+          status: 'pending',
+          method: null,
+          transactionId: null,
+          paidAt: null,
+          collectedBy: null,
+        },
+      }));
+      
+      // Calculate new totals
+      const currentAdditionalTotal = orderData.additionalTotal || 0;
+      const newAdditionalTotal = currentAdditionalTotal + newAdditionalPrice;
+      const baseTotal = orderData.total || orderData.payment?.total || 0;
+      const newGrandTotal = baseTotal + newAdditionalTotal;
+      const currentAmountPaid = orderData.amountPaid || 0;
+      const newAmountDue = newGrandTotal - currentAmountPaid;
+      
+      // Update Firestore with unified tracking
       await updateDoc(doc(db, 'orders', booking.id), {
         addedServices: updatedServices,
         trackedAddons: [...existingTrackedAddons, ...addedServiceDetails],
+        additionalServices: [...existingAdditionalServices, ...newAdditionalServices],
+        additionalTotal: newAdditionalTotal,
+        grandTotal: newGrandTotal,
+        amountDue: newAmountDue,
         requiresAddonPayment: true,
         updatedAt: serverTimestamp(),
       });
