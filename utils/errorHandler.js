@@ -146,6 +146,32 @@ export const isValidPhone = (phone) => {
 };
 
 /**
+ * Validate phone number format (alias for isValidPhone)
+ * @param {string} phone - Phone number to validate
+ * @returns {boolean} True if valid (10 digits)
+ */
+export const isValidPhoneNumber = (phone) => {
+  // Validate 10-digit phone number
+  const cleanPhone = phone.replace(/\D/g, '');
+  return cleanPhone.length === 10;
+};
+
+/**
+ * Validate password strength
+ * @param {string} password - Password to validate
+ * @returns {boolean} True if valid (at least 8 characters with required complexity)
+ */
+export const isValidPassword = (password) => {
+  if (!password || password.length < 8) return false;
+  // Must contain uppercase, lowercase, number, and special character
+  const hasUpperCase = /[A-Z]/.test(password);
+  const hasLowerCase = /[a-z]/.test(password);
+  const hasNumbers = /\d/.test(password);
+  const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+  return hasUpperCase && hasLowerCase && hasNumbers && hasSpecialChar;
+};
+
+/**
  * Validate password strength
  * @param {string} password - Password to validate
  * @returns {object} { isValid, message }
@@ -219,6 +245,8 @@ export default {
   handleFirebaseError,
   isValidEmail,
   isValidPhone,
+  isValidPhoneNumber,
+  isValidPassword,
   validatePassword,
   formatTimestamp
 };
